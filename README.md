@@ -1,8 +1,8 @@
 # Shared Runtime Assets
 
-Versioned browser dependencies and optional UI modules. This repository contains public third-party assets only: no application data, credentials, accounts, or private configuration.
+Versioned browser dependencies, optional UI modules and Node.js package archives. This repository contains public third-party assets only: no application data, credentials, accounts, or private configuration.
 
-Release: **v2026.09.22.1**. Immutable entry root:
+Browser release: **v2026.09.22.1** (unchanged). Immutable entry root:
 
 `https://cdn.jsdelivr.net/gh/eumenes12ds/shared-runtime-assets@v2026.09.22.1/vendor/4.9.1/`
 
@@ -49,3 +49,24 @@ All upstream notices remain in the files and in `vendor/4.9.1/licenses/`. There 
 On 2026-09-22, external module imports and static module-note URLs were changed to local relative paths or this versioned repository; obsolete source-map links were removed from transformed optional/ESM files. Runtime versions and module logic are otherwise preserved. CSS-relative fonts and images are byte-for-byte copies. Floating module imports were resolved once and pinned, as recorded in the manifest.
 
 Delivery still uses jsDelivr. Repository ownership and immutable versions do not make the CDN an offline resource or guarantee network availability.
+
+## Server upload security release
+
+Release **v2026.09.22.2** adds `vendor/node/multer/2.4.0/` with eight original npm archives, their complete published contents, licenses and a SHA-256/SHA-512 provenance manifest. Run `node tools/verify-node.mjs` to verify all 79 new package files. Existing browser assets and their release remain unchanged.
+
+| Package | Exact version | License |
+|---|---|---|
+| multer | 2.4.0 | MIT |
+| append-field | 1.0.0 | MIT |
+| busboy | 1.6.0 | MIT |
+| streamsearch | 1.1.0 | MIT |
+| type-is | 1.6.18 | MIT |
+| media-typer | 0.3.0 | MIT |
+| mime-types | 2.1.35 | MIT |
+| mime-db | 1.52.0 | MIT |
+
+The [official 2.4.0 release](https://github.com/expressjs/multer/releases/tag/v2.4.0) includes the three fixes first released in 2.3.0 (GHSA-535w-7cp7-47q4, GHSA-wc9g-mqfw-jrwm and GHSA-qvfw-j98x-7q72) plus the interrupted-upload cleanup fix GHSA-3pph-fpjx-jg34. Version 2.3.0 remains affected by the latter and is not the version shipped here.
+
+The consuming application must explicitly configure `limits.fieldArrayIndexLimit` (its two upload parsers use 100); simply upgrading with the default unlimited array index does not provide this application bound. Archives and package sources are unmodified, with original copyright/license notices retained.
+
+These are server packages, not browser CDN scripts. The consuming application keeps the exact `multer: "2.4.0"` dependency and copies the eight archives into `st/vendor/npm/`; its lockfile resolves these packages to `file:vendor/npm/<archive>`, retaining the original npm integrity values and exact transitive versions. Ordinary `npm ci --omit=dev` installs from this pinned local snapshot. An empty-cache, offline install of the complete eight-package upload dependency graph has been verified; the rest of the application's dependencies are outside this mirror and are not claimed to install offline.
