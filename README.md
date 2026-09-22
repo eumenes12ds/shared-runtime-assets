@@ -2,6 +2,20 @@
 
 Versioned browser dependencies, optional UI modules and Node.js package archives. This repository contains public third-party assets only: no application data, credentials, accounts, or private configuration.
 
+## Security supplement: v2026.09.22.3
+
+`vendor/security/2026.09.22/` contains 133 original npm package archives with upstream integrity values, licenses, two upstream application patches, and a rebuilt JSON editor with notices for its 34 bundled packages. Run `node tools/verify-security.mjs` to verify all 312 recorded files. Older release tags and their assets are retained.
+
+The runtime updates include Jimp 1.6.1 / file-type 21.3.4, image-size 2.0.4, DOMPurify 3.4.15, form-data 4.0.6, fflate 0.8.3, body-parser 1.20.8 / qs 6.16.0, lodash-es and Lodash 4.18.1, Nano ID 3.3.18, and brace-expansion 2.1.4. Compatible build fixes include brace-expansion 1.1.18 / 5.0.9, fast-uri 3.1.6, devalue 5.9.1, Vitest 4.1.11, js-yaml 4.3.2, Browserslist 4.28.7 and baseline-browser-mapping 2.11.0. Exact dependent versions and delivery sources are in the manifest.
+
+The AGPL-licensed patch file backports [connection-time SSRF checks](https://github.com/SillyTavern/SillyTavern/commit/ed563cb7d86173d31f134654c671e96ec28cba8e) and [account reset rate limits](https://github.com/SillyTavern/SillyTavern/commit/fd582be5ca34119f102d20906596386d254cab8b). Apply it to a reviewed compatible source tree and retain existing local changes; it is not a full application upgrade.
+
+`bundles/jsoneditor.js` is rebuilt from vanilla-jsoneditor 3.13.0 with patched fast-uri. It has no external module requests. The source map was checked to confirm the actual bundled dependency version; devalue is absent from the client bundle. Original package notices are retained in `bundle-licenses/`, including upstream README/source notices where a standalone license file is not published. To reproduce, install the frozen lock in `build-inputs/`, then run `node tools/build-editor.mjs` from this repository's root. The tool verifies that the output matches the published hash.
+
+Core archives are consumed through local `file:vendor/npm/...` lockfile entries. Helper build overrides preserve package-manager audit identities; their archives are retained here, while the helper's pnpm lock continues using exact registry versions. Unchanged build dependencies and optional platform binaries are not claimed to install offline. This supplement covers the changed runtime dependency closure and patched build components, not every application package.
+
+Final audits of the consuming application found zero helper advisories (including build dependencies) and one moderate package warning in the host: Showdown 2.1.0, covering three advisories with no official fixed release. DOMPurify protects the tested HTML rendering path; this does not resolve Showdown's parsing ReDoS. See [GHSA-rmmh-p597-ppvv](https://github.com/advisories/GHSA-rmmh-p597-ppvv), [GHSA-cr32-g25g-vxjj](https://github.com/advisories/GHSA-cr32-g25g-vxjj), and [GHSA-22g5-r2x5-97cx](https://github.com/advisories/GHSA-22g5-r2x5-97cx). No advisory was suppressed to obtain these results.
+
 Browser release: **v2026.09.22.1** (unchanged). Immutable entry root:
 
 `https://cdn.jsdelivr.net/gh/eumenes12ds/shared-runtime-assets@v2026.09.22.1/vendor/4.9.1/`

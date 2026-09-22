@@ -1,0 +1,211 @@
+diff --git a/src/endpoints/search.js b/src/endpoints/search.js
+--- a/src/endpoints/search.js
++++ b/src/endpoints/search.js
+@@ -6,6 +6,7 @@ import { decode } from 'html-entities';
+ import { readSecret, SECRET_KEYS } from './secrets.js';
+ import { trimV1 } from '../util.js';
+ import { setAdditionalHeaders } from '../additional-headers.js';
++import { getUntrustedRequestAgent } from '../private-request-filter.js';
+ 
+ export const router = express.Router();
+ 
+@@ -416,8 +417,14 @@ router.post('/visit', async (request, response) => {
+                 throw new Error('Invalid port');
+             }
+ 
+-            // Reject IP addresses
+-            if (ipRegex.v4({ exact: true }).test(urlObj.hostname) || ipRegex.v6({ exact: true }).test(urlObj.hostname)) {
++            // Reject IP addresses. A bracketed IPv6 literal keeps its brackets in URL.hostname.
++            const bareHostname = urlObj.hostname.replace(/^\[|\]$/g, '');
++            if (ipRegex.v4({ exact: true }).test(bareHostname) || ipRegex.v6({ exact: true }).test(bareHostname)) {
++                throw new Error('Invalid hostname');
++            }
++
++            // Reject localhost and .localhost domains to prevent SSRF bypass
++            if (urlObj.hostname === 'localhost' || urlObj.hostname.endsWith('.localhost')) {
+                 throw new Error('Invalid hostname');
+             }
+         } catch (error) {
+@@ -427,7 +434,10 @@ router.post('/visit', async (request, response) => {
+ 
+         console.info('Visiting web URL', url);
+ 
+-        const result = await fetch(url, { headers: visitHeaders });
++        // The URL checks above only guard the literal input. The agent enforces the actual network
++        // boundary: it blocks connections to private addresses after DNS resolution, on every redirect
++        // hop, and pins the connection to the validated IP to prevent DNS rebinding.
++        const result = await fetch(url, { headers: visitHeaders, agent: getUntrustedRequestAgent() });
+ 
+         if (!result.ok) {
+             console.error(`Visit failed ${result.status} ${result.statusText}`);
+diff --git a/src/private-request-filter.js b/src/private-request-filter.js
+--- a/src/private-request-filter.js
++++ b/src/private-request-filter.js
+@@ -196,6 +196,35 @@ class PrivateRequestAgent extends Agent {
+     }
+ }
+ 
++/**
++ * Whether requests to untrusted URLs should follow the global agent chain instead of the strict agent:
++ * either the private request filter is enabled (the global agents filter with the user's configured
++ * whitelist), or a request proxy owns outbound routing and a direct connection would bypass it.
++ * @type {boolean}
++ */
++let untrustedFilteringDelegated = false;
++
++/** @type {PrivateRequestAgent|null} */
++let strictAgent = null;
++
++/**
++ * Get the agent to use for outbound requests to untrusted, user-supplied URLs (e.g. /api/search/visit).
++ * Returns a strict agent that blocks all private addresses at connection time, including on redirect hops,
++ * regardless of whether the private request filter is enabled. Returns undefined when the global agent
++ * chain already handles these requests (private request filter enabled, or request proxy owns routing),
++ * so the default agent selection applies.
++ * @returns {PrivateRequestAgent|undefined} The agent to pass to the outbound request, or undefined.
++ */
++export function getUntrustedRequestAgent() {
++    if (untrustedFilteringDelegated) {
++        return undefined;
++    }
++    if (!strictAgent) {
++        strictAgent = new PrivateRequestAgent({ privateAddressWhitelist: [], logBlocked: true, logAllowed: false, allowUnresolvedHosts: false, enableKeepAlive: false });
++    }
++    return strictAgent;
++}
++
+ /**
+  * Initialize the private request filter by replacing the global HTTP and HTTPS agents with an instance of PrivateRequestAgent.
+  * @param {object} options Options for initializing the private request filter.
+@@ -206,8 +235,11 @@ class PrivateRequestAgent extends Agent {
+  * @param {boolean} options.logAllowed Whether to log allowed requests to the console.
+  * @param {boolean} options.allowUnresolvedHosts Whether to allow requests to hosts that cannot be resolved.
+  * @param {boolean} options.enableKeepAlive Whether to enable HTTP/HTTPS keep-alive.
++ * @param {boolean} [options.requestProxyEnabled] Whether a request proxy is enabled and owns outbound routing.
+  */
+-export default function initPrivateRequestFilter({ listen, enabled, privateAddressWhitelist, logBlocked, logAllowed, allowUnresolvedHosts, enableKeepAlive }) {
++export default function initPrivateRequestFilter({ listen, enabled, privateAddressWhitelist, logBlocked, logAllowed, allowUnresolvedHosts, enableKeepAlive, requestProxyEnabled }) {
++    untrustedFilteringDelegated = !!enabled || !!requestProxyEnabled;
++
+     if (!enabled) {
+         if (listen) {
+             console.warn();
+diff --git a/src/endpoints/users-private.js b/src/endpoints/users-private.js
+--- a/src/endpoints/users-private.js
++++ b/src/endpoints/users-private.js
+@@ -4,15 +4,25 @@ import crypto from 'node:crypto';
+ 
+ import storage from 'node-persist';
+ import express from 'express';
++import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
+ 
+ import { getUserAvatar, toKey, getPasswordHash, getPasswordSalt, createBackupArchive, ensurePublicDirectoriesExist, toAvatarKey, getAccountVersion } from '../users.js';
+ import { SETTINGS_FILE } from '../constants.js';
+ import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
+ import { color, Cache, getConfigValue } from '../util.js';
++import { getIpAddress, retryAfter } from '../express-common.js';
+ 
++const RESET_POINTS = getConfigValue('rateLimiting.accountsResetMaxAttempts', 5, 'number');
++const PREFER_REAL_IP_HEADER = getConfigValue('rateLimiting.preferRealIpHeader', false, 'boolean');
+ const RESET_CACHE = new Cache(5 * 60 * 1000);
+ 
++const generateResetCode = () => Array.from({ length: 6 }, () => crypto.randomInt(0, 10)).join('');
++
+ export const router = express.Router();
++const resetLimiter = new RateLimiterMemory({
++    points: RESET_POINTS > 0 ? RESET_POINTS : Number.MAX_SAFE_INTEGER,
++    duration: 300,
++});
+ 
+ router.post('/logout', async (request, response) => {
+     try {
+@@ -223,34 +233,55 @@ router.post('/change-name', async (request, response) => {
+ 
+ router.post('/reset-step1', async (request, response) => {
+     try {
+-        const resetCode = String(crypto.randomInt(1000, 9999));
++        const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
++        const rateLimit = await resetLimiter.get(ip);
++
++        // Check for existing rate limits, but allow requesting a new code unless locked out
++        if (rateLimit !== null && rateLimit.consumedPoints > resetLimiter.points) {
++            throw rateLimit;
++        }
++
++        const resetCode = generateResetCode();
+         console.log();
+         console.log(color.magenta(`${request.user.profile.name}, your account reset code is: `) + color.red(resetCode));
+         console.log();
+         RESET_CACHE.set(request.user.profile.handle, resetCode);
+         return response.sendStatus(204);
+     } catch (error) {
+-        console.error('Recover step 1 failed:', error);
++        if (error instanceof RateLimiterRes) {
++            console.error('Reset step 1 failed: Rate limited from', getIpAddress(request, PREFER_REAL_IP_HEADER));
++            return retryAfter(response, error).status(429).send({ error: 'Too many attempts. Try again later or contact your admin.' });
++        }
++
++        console.error('Reset step 1 failed:', error);
+         return response.sendStatus(500);
+     }
+ });
+ 
+ router.post('/reset-step2', async (request, response) => {
+     try {
+         if (!request.body.code) {
+-            console.warn('Recover step 2 failed: Missing required fields');
++            console.warn('Reset step 2 failed: Missing required fields');
+             return response.status(400).json({ error: 'Missing required fields' });
+         }
+ 
+         if (request.user.profile.password && request.user.profile.password !== getPasswordHash(request.body.password, request.user.profile.salt)) {
+-            console.warn('Recover step 2 failed: Incorrect password');
++            console.warn('Reset step 2 failed: Incorrect password');
+             return response.status(400).json({ error: 'Incorrect password' });
+         }
+ 
++        const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
++        const rateLimit = await resetLimiter.get(ip);
++
++        if (rateLimit !== null && rateLimit.consumedPoints > resetLimiter.points) {
++            throw rateLimit;
++        }
++
+         const code = RESET_CACHE.get(request.user.profile.handle);
+ 
+         if (!code || code !== request.body.code) {
+-            console.warn('Recover step 2 failed: Incorrect code');
++            await resetLimiter.consume(ip);
++            console.warn('Reset step 2 failed: Incorrect code');
+             return response.status(400).json({ error: 'Incorrect code' });
+         }
+ 
+@@ -260,10 +291,16 @@ router.post('/reset-step2', async (request, response) => {
+         await ensurePublicDirectoriesExist();
+         await checkForNewContent([request.user.directories]);
+ 
++        await resetLimiter.delete(ip);
+         RESET_CACHE.remove(request.user.profile.handle);
+         return response.sendStatus(204);
+     } catch (error) {
+-        console.error('Recover step 2 failed:', error);
++        if (error instanceof RateLimiterRes) {
++            console.error('Reset step 2 failed: Rate limited from', getIpAddress(request, PREFER_REAL_IP_HEADER));
++            return retryAfter(response, error).status(429).send({ error: 'Too many attempts. Try again later or contact your admin.' });
++        }
++
++        console.error('Reset step 2 failed:', error);
+         return response.sendStatus(500);
+     }
+ });
+diff --git a/src/server-main.js b/src/server-main.js
+--- a/src/server-main.js
++++ b/src/server-main.js
+@@ -343,6 +343,7 @@ async function preSetupTasks() {
+         logAllowed: !!getConfigValue('privateAddressWhitelist.log.allowedRequests', false, 'boolean'),
+         allowUnresolvedHosts: !!getConfigValue('privateAddressWhitelist.allowUnresolvedHosts', false, 'boolean'),
+         enableKeepAlive: cliArgs.enableKeepAlive,
++        requestProxyEnabled: !!cliArgs.requestProxyEnabled,
+     };
+     initPrivateRequestFilter(requestFilterOptions);
+ 

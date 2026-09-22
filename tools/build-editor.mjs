@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {createRequire} from 'node:module';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),vendor=path.join(root,'vendor/security/2026.09.22');
+const inputs=path.resolve(process.argv[2]||path.join(vendor,'build-inputs')),require=createRequire(path.join(inputs,'package.json'));
+const {build}=await import(pathToFileURL(require.resolve('vite')));
+await build({configFile:false,root:inputs,build:{outDir:path.join(root,'rebuild'),emptyOutDir:false,lib:{entry:require.resolve('vanilla-jsoneditor'),formats:['es'],fileName:()=> 'jsoneditor.js'},rolldownOptions:{output:{codeSplitting:false}},sourcemap:true,minify:true}});
+const file=path.join(root,'rebuild/jsoneditor.js'),content=fs.readFileSync(file,'utf8').replace(/\n\/\/# sourceMappingURL=.*$/m,'');fs.writeFileSync(file,content);
+const hash=crypto.createHash('sha256').update(content).digest('hex'),manifest=JSON.parse(fs.readFileSync(path.join(vendor,'manifest.json')));assert.equal(hash,manifest.bundles[0].sha256,'Rebuilt editor must match the published bytes');console.log(JSON.stringify({ok:true,sha256:hash}));
