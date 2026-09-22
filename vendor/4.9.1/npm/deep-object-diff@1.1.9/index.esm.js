@@ -1,0 +1,7 @@
+/**
+ * Bundled by jsDelivr using Rollup v4.62.2 and esbuild v0.28.1.
+ * Original file: /npm/deep-object-diff@1.1.9/mjs/index.js
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+const i=e=>e instanceof Date,j=e=>Object.keys(e).length===0,u=e=>e!=null&&typeof e=="object",o=(e,...t)=>Object.prototype.hasOwnProperty.call(e,...t),d=e=>u(e)&&j(e),O=()=>Object.create(null),v=(e,t)=>{if(e===t)return{};if(!u(e)||!u(t))return t;const r=Object.keys(e).reduce((n,f)=>(o(t,f)||(n[f]=void 0),n),O());return i(e)||i(t)?e.valueOf()==t.valueOf()?{}:t:Object.keys(t).reduce((n,f)=>{if(!o(e,f))return n[f]=t[f],n;const b=v(e[f],t[f]);return d(b)&&!i(b)&&(d(e[f])||!d(t[f]))||(n[f]=b),n},r)},p=(e,t)=>e===t||!u(e)||!u(t)?{}:Object.keys(t).reduce((r,n)=>{if(o(e,n)){const f=p(e[n],t[n]);return u(f)&&j(f)||(r[n]=f),r}return r[n]=t[n],r},O()),c=(e,t)=>e===t||!u(e)||!u(t)?{}:Object.keys(e).reduce((r,n)=>{if(o(t,n)){const f=c(e[n],t[n]);return u(f)&&j(f)||(r[n]=f),r}return r[n]=void 0,r},O()),D=(e,t)=>e===t?{}:!u(e)||!u(t)?t:i(e)||i(t)?e.valueOf()==t.valueOf()?{}:t:Object.keys(t).reduce((r,n)=>{if(o(e,n)){const f=D(e[n],t[n]);return d(f)&&!i(f)&&(d(e[n])||!d(t[n]))||(r[n]=f),r}return r},O()),m=(e,t)=>({added:p(e,t),deleted:c(e,t),updated:D(e,t)});export{p as addedDiff,c as deletedDiff,m as detailedDiff,v as diff,D as updatedDiff};
