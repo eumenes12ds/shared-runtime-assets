@@ -1,0 +1,107 @@
+[
+  {
+    "name": "mathjs",
+    "version": "15.3.0",
+    "file": "licenses/mathjs@15.3.0.txt"
+  },
+  {
+    "name": "birpc",
+    "version": "4.2.0",
+    "file": "licenses/birpc@4.2.0.txt"
+  },
+  {
+    "name": "hookable",
+    "version": "6.1.2",
+    "file": "licenses/hookable@6.1.2.txt"
+  },
+  {
+    "name": "perfect-debounce",
+    "version": "2.1.0",
+    "file": "licenses/perfect-debounce@2.1.0.txt"
+  },
+  {
+    "name": "jsonrepair",
+    "version": "3.15.0",
+    "file": "licenses/jsonrepair@3.15.0.txt"
+  },
+  {
+    "name": "json5",
+    "version": "2.2.3",
+    "file": "licenses/json5@2.2.3.txt"
+  },
+  {
+    "name": "compare-versions",
+    "version": "6.1.1",
+    "file": "licenses/compare-versions@6.1.1.txt"
+  },
+  {
+    "name": "@intlify/shared",
+    "version": "11.4.25",
+    "file": "licenses/@intlify_shared@11.4.25.txt"
+  },
+  {
+    "name": "@intlify/core-base",
+    "version": "11.4.25",
+    "file": "licenses/@intlify_core-base@11.4.25.txt"
+  },
+  {
+    "name": "klona",
+    "version": "2.0.6",
+    "file": "licenses/klona@2.0.6.txt"
+  },
+  {
+    "name": "zod",
+    "version": "4.6.7",
+    "file": "licenses/zod@4.6.7.txt"
+  },
+  {
+    "name": "tiny-emitter",
+    "version": "2.1.0",
+    "file": "licenses/tiny-emitter@2.1.0.txt"
+  },
+  {
+    "name": "seedrandom",
+    "version": "3.0.5",
+    "file": "licenses/seedrandom@3.0.5.txt"
+  },
+  {
+    "name": "escape-latex",
+    "version": "1.2.0",
+    "file": "licenses/escape-latex@1.2.0.txt"
+  },
+  {
+    "name": "javascript-natural-sort",
+    "version": "0.7.1",
+    "file": "licenses/javascript-natural-sort@0.7.1.txt"
+  },
+  {
+    "name": "@babel/runtime",
+    "version": "7.29.15",
+    "file": "licenses/@babel_runtime@7.29.15.txt"
+  },
+  {
+    "name": "fraction.js",
+    "version": "5.2.1",
+    "file": "licenses/fraction.js@5.2.1.txt"
+  },
+  {
+    "name": "complex.js",
+    "version": "2.4.2",
+    "file": "licenses/complex.js@2.4.2.txt"
+  },
+  {
+    "name": "decimal.js",
+    "version": "10.6.0",
+    "file": "licenses/decimal.js@10.6.0.txt"
+  },
+  {
+    "name": "typed-function",
+    "version": "4.2.1",
+    "file": "licenses/typed-function@4.2.1.txt"
+  },
+  {
+    "name": "@intlify/message-compiler",
+    "version": "11.4.25",
+    "file": "licenses/@intlify_message-compiler@11.4.25.txt"
+  }
+]
